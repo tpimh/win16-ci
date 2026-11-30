@@ -1,0 +1,27 @@
+ARG IMAGE_PLATFORM=linux/386
+ARG FINAL_PLATFORM=linux/amd64
+FROM --platform=$IMAGE_PLATFORM debian:bookworm-slim AS ddk
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl p7zip-full cabextract
+RUN curl -fsSL -o /ddk.iso https://download.microsoft.com/download/9/0/f/90f019ac-8243-48d3-91cf-81fc4093ecfd/1830_usa_ddk.iso \
+ && 7z x -y -o/iso /ddk.iso '-ir!d16be*.cab' >/dev/null \
+ && for c in bin inc lib; do mkdir -p /out/$c && cabextract -q -d /out/$c "$(find /iso -iname d16be$c.cab)"; done \
+ && cd /out/inc && mkdir sys && for f in sys_*.h; do mv "$f" "sys/${f#sys_}"; done
+RUN curl -fsSL -o /nmake15.exe https://ftpmirror.your.org/pub/misc/ftp.microsoft.com/Softlib/MSLFILES/NMAKE15.EXE \
+ && 7z x -y -o/out/bin /nmake15.exe NMAKE.EXE NMAKE.ERR >/dev/null
+
+FROM --platform=$IMAGE_PLATFORM debian:bookworm-slim AS emu2
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates curl
+RUN mkdir /emu2 && curl -fsSL https://codeload.github.com/dmsc/emu2/tar.gz/9d8698d06e67359bc8b230c2d19d5b1503e60819 \
+ | tar -xz -C /emu2 --strip-components=1 \
+ && make -C /emu2 CFLAGS=-O2 && strip /emu2/emu2
+
+FROM --platform=$FINAL_PLATFORM win16-ci:latest
+COPY --from=emu2 /emu2/emu2 /usr/local/bin/emu2
+COPY --chmod=755 emu2-shim /usr/local/bin/dosbox
+COPY --from=ddk /out/bin /opt/msvc/bin
+COPY --from=ddk /out/inc /opt/msvc/include
+COPY --from=ddk /out/lib /opt/msvc/lib
+ENV INCLUDE="Z:\\opt\\msvc\\include" \
+    LIB="Z:\\opt\\msvc\\lib" \
+    WINEPATH="Z:\\opt\\msvc\\bin"
+RUN versions

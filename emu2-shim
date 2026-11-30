@@ -1,0 +1,40 @@
+#!/bin/sh
+# use emu2 instead of dosbox with wine, this is a very simple dosbox.conf parser
+#   mount X <unix dir>   -> EMU2_DRIVE_X      X:        -> EMU2_DEFAULT_DRIVE
+#   cd <dos dir>         -> EMU2_CWD          <app> <args> -> emu2 <unix app> <args>
+set -f
+conf=
+while [ $# -gt 0 ]; do
+    [ "$1" = -conf ] && { conf=$2; shift; }
+    shift
+done
+[ -r "$conf" ] || { echo "dosbox: no readable -conf file" >&2; exit 1; }
+
+upper() { printf %s "$1" | tr a-z A-Z; }
+app=
+while IFS= read -r line; do
+    case $line in
+        ''|'[autoexec]'|exit|'config '*|'mount -z '*) ;;
+        'mount '*) rest=${line#mount }; export "EMU2_DRIVE_$(upper "${rest%% *}")=${rest#* }" ;;
+        'cd '*) export EMU2_CWD=${line#cd } ;;
+        ?:) export EMU2_DEFAULT_DRIVE=$(upper "${line%:}") ;;
+        *) app=$line ;;
+    esac
+done < "$conf"
+
+[ -n "$app" ] || { echo "dosbox: no program in $conf" >&2; exit 1; }
+dosexe=${app%% *}
+args=${app#"$dosexe"}
+export EMU2_PROGNAME=$dosexe
+unixexe=$(winepath -u "$dosexe") || exit 1
+# emu2 only gives the DOS program the variables listed after `--`; pass the ones DOS toolchains read.
+set --
+for v in INCLUDE LIB; do
+    eval "val=\${$v:-}"
+    [ -z "$val" ] || set -- "$@" "$v=$val"
+done
+[ $# -eq 0 ] || set -- -- "$@"
+
+args=${args# }
+if [ -n "$args" ]; then exec emu2 "$unixexe" "$args" "$@"; fi
+exec emu2 "$unixexe" "$@"

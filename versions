@@ -1,0 +1,6 @@
+#!/bin/sh
+banner() { tr -d '\r' | grep -m1 -A1 -E 'Open Watcom|Microsoft' | grep -v Copyright | grep -oE '(Open Watcom|Microsoft \(R\)|^Version).*' | paste -sd' ' | grep .; }
+for t in wcc wpp wcl wlink wlib wrc wmake wasm cl link lib rc nmake masm; do
+    ${WINEPATH:+wine} $t </dev/null 2>&1 | banner
+done
+exit 0

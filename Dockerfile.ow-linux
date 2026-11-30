@@ -1,0 +1,19 @@
+ARG IMAGE_PLATFORM=linux/386
+ARG FINAL_PLATFORM=linux/amd64
+FROM --platform=$IMAGE_PLATFORM i386/debian:bookworm-slim AS ow
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils
+RUN mkdir /out && curl -fsSL https://github.com/open-watcom/open-watcom-v2/releases/download/2026-11-01-Build/ow-snapshot.tar.xz \
+ | tar -xJ -C /out ./binl ./h ./lib286 \
+ && cd /out/binl && ls | grep -vE '^(wcc|wpp|wcl|wlink|wlib|wmake|wrc|wasm)$|^(wcci8601|wppi8601)\.int$|^wlink\.lnk$' | xargs rm -rf \
+ && cd /out && rm -rf h/nt h/os2 h/os21x lib286/dos lib286/os2
+
+FROM --platform=$FINAL_PLATFORM debian:bookworm-slim
+RUN dpkg --add-architecture i386 && apt-get update \
+ && apt-get install -y --no-install-recommends libc6:i386 && rm -rf /var/lib/apt/lists/*
+COPY --from=ow /out /opt/watcom
+ENV WATCOM=/opt/watcom \
+    PATH=/opt/watcom/binl:$PATH \
+    INCLUDE=/opt/watcom/h:/opt/watcom/h/win
+COPY --chmod=755 versions /usr/local/bin/versions
+WORKDIR /work
+RUN versions

@@ -1,0 +1,15 @@
+ARG IMAGE_PLATFORM=linux/386
+ARG FINAL_PLATFORM=linux/amd64
+FROM --platform=$IMAGE_PLATFORM debian:bookworm-slim AS ow
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils
+RUN mkdir /out && curl -fsSL https://github.com/open-watcom/open-watcom-v2/releases/download/2026-11-01-Build/ow-snapshot.tar.xz \
+ | tar -xJ -C /out ./binnt ./h ./lib286 \
+ && cd /out/binnt && ls | grep -vE '^(wcc|wpp|wcl|wlink|wlib|wmake|wrc|wasm)(\.exe)?$|^(wccd|wppdi86|wlinkd|wlibd|wrcd)\.dll$|^(wcci8601|wppi8601)\.int$|^wlink\.lnk$' | xargs rm -rf \
+ && cd /out && rm -rf h/nt h/os2 h/os21x lib286/dos lib286/os2
+
+FROM --platform=$FINAL_PLATFORM win16-ci:latest
+COPY --from=ow /out /opt/watcom
+ENV WATCOM="Z:\\opt\\watcom" \
+    INCLUDE="Z:\\opt\\watcom\\h;Z:\\opt\\watcom\\h\\win" \
+    WINEPATH="Z:\\opt\\watcom\\binnt"
+RUN versions
